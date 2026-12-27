@@ -168,7 +168,8 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
   if not can_use(player, "structor") then return end
 
   if formname == "mt_build_easy:name_schem" then -- form to name the structure
-    if not fields[fields.key_enter_field] or fields[fields.key_enter_field] == "" or fields[fields.key_enter_field] == " " then
+    local name = fields[fields.key_enter_field]
+    if not name or name == "" or name == " " or name:find("[/\\]") then -- a slash could point into another player's folder
       if not fields["close"] then
         minetest.chat_send_player(player:get_player_name(), minetest.colorize("#f22", "Failed to save structure! Invalid Name."))
       end
@@ -178,7 +179,7 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
       minetest.mkdir(path)
 
 
-      local filename = path .. "/" .. fields[fields.key_enter_field] .. ".mts"
+      local filename = path .. "/" .. name .. ".mts"
       os.remove(filename)
       if not schem_create_pos[player] then return end
       local ret = minetest.create_schematic(schem_create_pos[player][1], schem_create_pos[player][2], nil, filename)
@@ -201,7 +202,7 @@ minetest.register_on_player_receive_fields(function(player, formname, fields)
 
   if not directory or not path then return end
 
-  if fields["submit"] and building_schem_index[player] then
+  if fields["submit"] and directory[building_schem_index[player] or 0] then
 
 
     local obj = minetest.add_entity(vector.subtract(get_look_place(player), vector.new(0.5,0.5,0.5)), "mt_build_easy:box")
@@ -836,6 +837,10 @@ minetest.register_entity("mt_build_easy:single_box", {
   end,
   on_step = function(self)
     if not self._player then return end
+    if not self._player:is_player() then -- the player left the game
+      self.object:remove()
+      return
+    end
 
     local props = self.object:get_properties()
     if playerstuff[self._player] or building_schem[self._player] then
@@ -884,16 +889,15 @@ minetest.register_globalstep(function(dtime)
         copytool_box[player]:remove()
         copytool_box[player] = nil
       end
-      return
-    end
-    if copytool_box[player] then return end
-    copytool_box[player] = minetest.add_entity(vector.zero(), "mt_build_easy:single_box")
-    local luaentity = copytool_box[player]:get_luaentity()
-    luaentity._player = player
-    if item ~= "mt_build_easy:copytool" then
-      luaentity._tex = "mt_build_easy_half_green.png"
-    else
-      luaentity._through = true
+    elseif not copytool_box[player] then
+      copytool_box[player] = minetest.add_entity(vector.zero(), "mt_build_easy:single_box")
+      local luaentity = copytool_box[player]:get_luaentity()
+      luaentity._player = player
+      if item ~= "mt_build_easy:copytool" then
+        luaentity._tex = "mt_build_easy_half_green.png"
+      else
+        luaentity._through = true
+      end
     end
   end
 end)
@@ -926,6 +930,10 @@ minetest.register_entity("mt_build_easy:box", {
   end,
   on_step = function(self)
     if not self._player then return end
+    if not self._player:is_player() then -- the player left the game
+      self.object:remove()
+      return
+    end
 
     local copytool
 
