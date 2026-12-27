@@ -797,6 +797,10 @@ minetest.register_entity("mt_build_easy:single_box", {
   end,
   on_step = function(self)
     if not self._player then return end
+    if not self._player:is_player() then -- the player left the game
+      self.object:remove()
+      return
+    end
 
     local props = self.object:get_properties()
     if playerstuff[self._player] or building_schem[self._player] then
@@ -883,6 +887,10 @@ minetest.register_entity("mt_build_easy:box", {
   end,
   on_step = function(self)
     if not self._player then return end
+    if not self._player:is_player() then -- the player left the game
+      self.object:remove()
+      return
+    end
 
     local copytool
 
