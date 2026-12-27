@@ -250,6 +250,43 @@ local function rotate_pos(pos, rot, weird_exeption)
   return pos
 end
 
+-- param2 after a quarter turn (90 degrees) around the vertical axis, the same way the engine turns schematics
+local facedir_turn = {[0]=1,2,3,0, 13,14,15,12, 17,18,19,16, 9,10,11,8, 5,6,7,4, 23,20,21,22}
+local wallmounted_turn = {[0]=0,1, 5,4,2,3}
+
+local function rotate_param2(param2, paramtype2, rot)
+  local turns = math.floor(rot/90)%4
+  if turns == 0 then return param2 end
+  local colored = paramtype2:sub(1,5) == "color"
+  local kind = colored and paramtype2:sub(6) or paramtype2
+
+  if kind == "degrotate" then
+    if colored then -- 15 degree steps, the rest of param2 is the color
+      local angle = param2%32
+      return param2-angle + (angle+turns*6)%24
+    end
+    return (param2+turns*60)%240 -- 1.5 degree steps
+  end
+
+  local size, turn
+  if kind == "facedir" then
+    size, turn = 32, facedir_turn
+  elseif kind == "4dir" then
+    size, turn = 4, facedir_turn
+  elseif kind == "wallmounted" then
+    size, turn = 8, wallmounted_turn
+  else
+    return param2 -- this type of param2 has no direction
+  end
+
+  local dir = param2%size
+  local color = param2-dir
+  for _=1, turns do
+    dir = turn[dir] or dir
+  end
+  return color+dir
+end
+
 local function place_schem(player, pos, path, rot, schem_load)
 
   if rot == 90 then
@@ -262,10 +299,9 @@ local function place_schem(player, pos, path, rot, schem_load)
   end
 
 
-  local size = vector.new(rotate_pos(schem_load.size, rot, true))
-
-
-  local pos1, pos2 = pos, vector.add(pos, size)
+  -- opposite corners of the rotated structure
+  local pos1 = vector.add(pos, rotate_pos(vector.zero(), rot, true))
+  local pos2 = vector.add(pos, rotate_pos(vector.subtract(schem_load.size, 1), rot, true))
 
 
   local replace = {}
@@ -349,29 +385,7 @@ local function place_schem(player, pos, path, rot, schem_load)
           if has_value(replace, data[vi]) then -- make sure we are placing on placeable ground
               local nodepos = vector.new(x,y,z)
               local nodedef = minetest.registered_nodes[thisnode.name]
-              if has_value({"facedir", "4dir"}, nodedef.paramtype2) then
-                if thisnode.param2 > 19 and thisnode.param2 < 24 then
-                  local addendum = 20
-                  if thisnode.param2 == 23 then
-                    if rot ~= 0 and rot ~= 90 then
-                      addendum = 18
-                    else
-                      addendum = 22
-                    end
-                  elseif thisnode.param2 == 21 then
-                    if rot ~= 0 and rot ~= 90 then
-                      addendum = 22
-                    else
-                      addendum = 18
-                    end
-                  end
-                  param2data[vi] = minetest.dir_to_facedir(vector.rotate_around_axis(minetest.facedir_to_dir(thisnode.param2), vector.new(0,1,0), math.rad(rot)), false)+addendum
-                else
-                  param2data[vi] = minetest.dir_to_facedir(vector.rotate_around_axis(minetest.facedir_to_dir(thisnode.param2), vector.new(0,1,0), -math.rad(rot)), (nodedef.paramtype2 == "4dir"))
-                end
-              else
-                param2data[vi] = thisnode.param2
-              end
+              param2data[vi] = rotate_param2(thisnode.param2 or 0, nodedef.paramtype2 or "none", rot)
 
               if SLOWBUILD_ENABLED == "true" then
                 minetest.after((ns.y*300+ns.z*math.random(8,20)+ns.x*math.random(8,10))/1000, function()
@@ -829,8 +843,10 @@ minetest.register_entity("mt_build_easy:single_box", {
 
     else
       self.object:set_properties({mesh="selectionbox_single.obj", use_texture_alpha = true})
-      if self._tex and props.textures[1] ~= self._tex then
-        self.object:set_properties({textures={self._tex, "blank.png"}})
+      -- the copytool has no _tex, so go back to the default box or the axis colors stay on it
+      local tex = self._tex or "mt_build_easy_half_copy_box.png"
+      if props.textures[1] ~= tex then
+        self.object:set_properties({textures={tex, "blank.png"}})
       end
     end
 
