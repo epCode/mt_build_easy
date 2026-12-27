@@ -845,16 +845,15 @@ minetest.register_globalstep(function(dtime)
         copytool_box[player]:remove()
         copytool_box[player] = nil
       end
-      return
-    end
-    if copytool_box[player] then return end
-    copytool_box[player] = minetest.add_entity(vector.zero(), "mt_build_easy:single_box")
-    local luaentity = copytool_box[player]:get_luaentity()
-    luaentity._player = player
-    if item ~= "mt_build_easy:copytool" then
-      luaentity._tex = "mt_build_easy_half_green.png"
-    else
-      luaentity._through = true
+    elseif not copytool_box[player] then
+      copytool_box[player] = minetest.add_entity(vector.zero(), "mt_build_easy:single_box")
+      local luaentity = copytool_box[player]:get_luaentity()
+      luaentity._player = player
+      if item ~= "mt_build_easy:copytool" then
+        luaentity._tex = "mt_build_easy_half_green.png"
+      else
+        luaentity._through = true
+      end
     end
   end
 end)
