@@ -15,6 +15,24 @@ local SLOWBUILD_ENABLED = (minetest.settings:get("SLOWBUILD_ENABLED")) or "true"
 
 local BUILDPLACEDELAY = tonumber((minetest.settings:get("BUILDPLACEDELAY"))) or 0.2
 
+local REQUIRE_PRIVS = minetest.settings:get_bool("BUILD_REQUIRE_PRIVS", false)
+
+if REQUIRE_PRIVS then
+  minetest.register_privilege("buildbox", {
+    description = "Can place many nodes at once by dragging a box",
+    give_to_singleplayer = true,
+  })
+  minetest.register_privilege("structor", {
+    description = "Can copy and place structures with the Structor",
+    give_to_singleplayer = true,
+  })
+end
+
+local function can_use(player, priv) -- everyone can use everything unless BUILD_REQUIRE_PRIVS is on
+  if not REQUIRE_PRIVS then return true end
+  return (minetest.check_player_privs(player, priv))
+end
+
 local server_place_que = {}
 
 local canceled = {}
@@ -146,7 +164,8 @@ end
 
 
 minetest.register_on_player_receive_fields(function(player, formname, fields)
-
+  if formname ~= "mt_build_easy:name_schem" and formname ~= "mt_build_easy:pick_schem" then return end
+  if not can_use(player, "structor") then return end
 
   if formname == "mt_build_easy:name_schem" then -- form to name the structure
     if not fields[fields.key_enter_field] or fields[fields.key_enter_field] == "" or fields[fields.key_enter_field] == " " then
@@ -406,6 +425,7 @@ local function place_schem(player, pos, path, rot, schem_load)
 end
 
 local function on_place_schem(itemstack, placer, pointed_thing)
+  if not can_use(placer, "structor") then return end
   local path = minetest.get_worldpath().."/"..placer:get_player_name().."s_build_schems"
   if not building_schem[placer] then return end
   local luaentity = building_schem[placer]:get_luaentity()
@@ -424,6 +444,7 @@ end
 
 
 local function player_start_building(pos, player, item, copy, copytool)
+  if not can_use(player, copytool and "structor" or "buildbox") then return end
   if not minetest.registered_nodes[item.name] then return end
   local obj = minetest.add_entity(vector.subtract(get_look_place(player, false, copytool), vector.new(0.5,0.5,0.5)), "mt_build_easy:box")
   obj:get_luaentity()._player = player
@@ -459,7 +480,7 @@ minetest.register_tool("mt_build_easy:copytool", {
   inventory_image = "mt_build_easy_copytool.png",
   groups = {},
   on_use = function(itemstack, user, pointed_thing)
-    if building_schem[user] then return end
+    if building_schem[user] or not can_use(user, "structor") then return end
     build_form(itemstack, user, pointed_thing)
     --naming_build_form(user)
   end,
@@ -612,6 +633,7 @@ minetest.register_on_placenode(function(pos, newnode, placer, oldnode, itemstack
 
   -- placer is nil (or not a player) when another mod calls minetest.place_node, e.g. during mapgen
   if not placer or not placer:is_player() then return end
+  if not can_use(placer, "buildbox") then return end -- let the node be placed like normal
 
   local ctrl = placer:get_player_control()
 
@@ -676,6 +698,9 @@ end
 
 controls.register_on_press(function(player, key)
   if key == "RMB" then canceled[player] = false end
+  if (key == "LMB" or key == "RMB") and player:get_wielded_item():get_name() == "mt_build_easy:copytool" and not can_use(player, "structor") then
+    minetest.chat_send_player(player:get_player_name(), minetest.colorize("#f22", "You need the \"structor\" privilege to use this tool."))
+  end
   if key == "aux1" and building_schem[player] then
     building_schem[player]:get_luaentity().rotate(building_schem[player]:get_luaentity())
   end
@@ -836,7 +861,9 @@ minetest.register_globalstep(function(dtime)
 
     local item = player:get_wielded_item():get_name()
     local ctrl = player:get_player_control()
-    if (item ~= "mt_build_easy:copytool" and not (ctrl.aux1 and ctrl.sneak and minetest.registered_nodes[item]) and not playerstuff[player] and not building_schem[player]) then
+    local copying = item == "mt_build_easy:copytool" and can_use(player, "structor")
+    local boxing = ctrl.aux1 and ctrl.sneak and minetest.registered_nodes[item] and can_use(player, "buildbox")
+    if not copying and not boxing and not playerstuff[player] and not building_schem[player] then
       if copytool_box[player] then
         copytool_box[player]:remove()
         copytool_box[player] = nil

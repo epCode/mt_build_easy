@@ -6,3 +6,7 @@ BUILD_SYTLE (Build Style) enum build_tool build_tool,build_mode,classic
 # Classic mode allows the player access to functionality all the time if you hold aux1 to initiate a box.
 
 BUILDPLACEDELAY (The delay between holding place and box building) float 0.2 0.0 5.0
+
+# Players need the "buildbox" privilege to build with boxes and the "structor" privilege to use the Structor.
+# When this is off, everyone can use both.
+BUILD_REQUIRE_PRIVS (Require privileges to use the mod) bool false
