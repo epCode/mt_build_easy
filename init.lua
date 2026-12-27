@@ -610,6 +610,9 @@ end
 
 minetest.register_on_placenode(function(pos, newnode, placer, oldnode, itemstack, pointed_thing) -- preventive placing when using
 
+  -- placer is nil (or not a player) when another mod calls minetest.place_node, e.g. during mapgen
+  if not placer or not placer:is_player() then return end
+
   local ctrl = placer:get_player_control()
 
   local amountleft = itemstack:get_count()
